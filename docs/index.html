@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ゴールド ロット計算</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a money tool, exact and calm
+   IDEA a trading ticket: entry, stop and target set on a vertical price ladder
+   PICTURE the price ladder drawn to scale, red loss zone and green profit zone, lot size as the big number
+   COLOUR deep green ground for the ticket band, white panels, lime-white text, coral for loss, mint for profit
+   TYPE Inter Tight 700 for figures + Inter / Noto Sans JP for text
+   LAYOUT laptop: inputs | ladder | results across the green band; 720px: inputs + ladder, results below; phone: title, result bar, ladder, inputs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1512);--ink:light-dark(#10201c,#e6efe9);--muted:light-dark(#55665f,#9db3a9);--line:light-dark(#d7e0dc,#24352f);--panel:light-dark(#f4f7f5,#121f1b);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--mint:#3ecf8e;--loss:light-dark(#d9432e,#ff7a66);--gain:light-dark(#0b8a55,#4fdc9a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:var(--lime)}
+h1{font:700 clamp(30px,4vw,44px)/1.05 "Inter Tight","Noto Sans JP",sans-serif;letter-spacing:-.02em;margin:0 0 6px;color:#fff}
+.sub{margin:0 0 22px;color:var(--lime);opacity:.85}
+.grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr) minmax(0,300px);gap:20px;align-items:stretch}
+.card{background:var(--bg);color:var(--ink);border-radius:10px;padding:18px}
+.card h2{font:600 15px/1.3 Inter,"Noto Sans JP",sans-serif;margin:0 0 12px;color:var(--muted)}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+input[type=number]{width:100%;font:500 16px Inter,sans-serif;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);min-height:44px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:1px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button,.btn{font:600 15px Inter,"Noto Sans JP",sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;flex:1}
+.seg button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.seg button.sell[aria-pressed=true]{background:var(--loss);border-color:var(--loss)}
+.seg button.buy[aria-pressed=true]{background:var(--gain);border-color:var(--gain)}
+.btn:hover,.seg button:hover{border-color:var(--mint)}
+.fig{position:relative;min-height:440px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:500 14px Inter,"Noto Sans JP",sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.big{font:700 clamp(48px,6vw,72px)/1 "Inter Tight",sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.big small{font-size:.35em;font-weight:600;margin-left:6px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:auto auto;gap:6px 12px;margin:14px 0 0;font-size:15px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.loss{color:var(--loss)}
+.gain{color:var(--gain)}
+.warn{margin-top:12px;padding:10px 12px;border-radius:7px;background:color-mix(in srgb,var(--coral) 16%,var(--bg));font-size:14px}
+.warn:empty{display:none}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;letter-spacing:-.01em}
+.note{color:var(--muted);font-size:14px;margin:0 0 14px}
+.bars{display:grid;gap:4px}
+.bar{display:grid;grid-template-columns:4.5em minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:14px}
+.bar .t{height:22px;border-radius:4px;background:var(--panel);overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--green)}
+.bar .t i.hot{background:var(--coral)}
+.bar b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ev{font:700 clamp(30px,4vw,40px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.inline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.inline>div{flex:1 1 140px}
+.chartwrap{max-width:1240px;margin:0 auto}
+.chartbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.chartbar h3{margin:0}
+.chartbar .seg{flex:0 1 auto}
+.chartbar .seg button{flex:0 0 auto;min-width:64px}
+#tv{height:clamp(420px,62vh,720px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+#tv .tradingview-widget-container,#tv .tradingview-widget-container__widget{height:100%;width:100%}
+.foot{color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+.copied{font-size:14px;color:var(--gain);margin-left:8px}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.res{grid-column:1/-1}}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.res{order:-1;position:sticky;top:0;z-index:2}.lower{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}.kv{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.bar .t i{transition:width .25s ease}}
+</style>
+</head>
+<body>
+<section class="band top">
+ <div class="wrap">
+  <h1>ゴールド ロット計算</h1>
+  <p class="sub">損切り幅と許容損失から、ロット数とリスクリワードを出します（XAUUSD・1ロット＝100oz）</p>
+  <div class="grid">
+   <div class="card">
+    <h2>口座とリスク</h2>
+    <label for="bal">口座残高（円）</label>
+    <input id="bal" type="number" min="0" step="1000">
+    <label>1回の許容損失</label>
+    <div class="seg" id="presets">
+     <button type="button" data-p="10">10%</button><button type="button" data-p="5">5%</button><button type="button" data-p="3">3%</button><button type="button" data-p="2">2%</button>
+    </div>
+    <div class="row">
+     <div><label for="pct">リスク（%）</label><input id="pct" type="number" min="0" step="0.5"></div>
+     <div><label for="usdjpy">ドル円</label><input id="usdjpy" type="number" min="1" step="0.1"></div>
+    </div>
+    <h2 style="margin-top:18px">注文</h2>
+    <div class="seg">
+     <button type="button" class="sell" id="sideSell">売り</button><button type="button" class="buy" id="sideBuy">買い</button>
+    </div>
+    <label for="entry">エントリー価格</label>
+    <input id="entry" type="number" step="0.1">
+    <div class="row">
+     <div><label for="stop">損切り価格</label><input id="stop" type="number" step="0.1"></div>
+     <div><label for="tp">利確価格</label><input id="tp" type="number" step="0.1"></div>
+    </div>
+    <label>利確をRRで置く</label>
+    <div class="seg" id="rrset">
+     <button type="button" data-r="2">1:2</button><button type="button" data-r="3">1:3</button><button type="button" data-r="5">1:5</button><button type="button" data-r="10">1:10</button>
+    </div>
+   </div>
+   <div class="card fig"><svg id="ladder" role="img" aria-label="エントリー・損切り・利確の価格ラダー"></svg></div>
+   <div class="card res">
+    <h2>推奨ロット</h2>
+    <div class="big" id="lot">0.00<small>ロット</small></div>
+    <dl class="kv">
+     <dt>損切り幅</dt><dd id="w"></dd>
+     <dt>損切りで失う額</dt><dd id="lossY" class="loss"></dd>
+     <dt>利確で得る額</dt><dd id="gainY" class="gain"></dd>
+     <dt>リスクリワード</dt><dd id="rr"></dd>
+     <dt>損益分岐の勝率</dt><dd id="be"></dd>
+     <dt>建値に動かす目安（+1R）</dt><dd id="r1"></dd>
+     <dt>必要証拠金</dt><dd id="mg"></dd>
+    </dl>
+    <div class="row" style="margin-top:6px"><div><label for="lev">レバレッジ</label><input id="lev" type="number" min="1" step="1"></div><div style="align-self:end"><button type="button" class="btn" id="copy" style="width:100%">結果をコピー</button></div></div>
+    <div class="warn" id="warn"></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" style="padding-bottom:0">
+ <div class="chartwrap">
+  <div class="chartbar">
+   <h3>XAUUSD チャート</h3>
+   <div class="seg" id="tf">
+    <button type="button" data-i="5">5分</button><button type="button" data-i="15">15分</button><button type="button" data-i="60">1時間</button><button type="button" data-i="240">4時間</button><button type="button" data-i="D">日足</button>
+   </div>
+  </div>
+  <div id="tv"></div>
+  <p class="note" style="margin-top:8px">チャートはTradingView（OANDA:XAUUSD）。XMの価格とは数十セント〜数ドルずれることがあります。</p>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap lower">
+  <div>
+   <h3 id="streakTitle">連敗したときの口座残高</h3>
+   <p class="note" id="streakNote"></p>
+   <div class="bars" id="streak"></div>
+  </div>
+  <div>
+   <h3>この設定の期待値</h3>
+   <p class="note">勝率を入れると、1回あたりの平均損益がわかります。RRが高いほど、低い勝率でもプラスになります。</p>
+   <div class="inline">
+    <div><label for="wr">想定の勝率（%）</label><input id="wr" type="number" min="0" max="100" step="1"></div>
+    <div><label for="dl">1日の損失上限（%）</label><input id="dl" type="number" min="0" step="1"></div>
+   </div>
+   <p style="margin:18px 0 2px;color:var(--muted);font-size:14px">1回あたりの期待値</p>
+   <div class="ev" id="ev"></div>
+   <p style="margin:2px 0 16px;color:var(--muted);font-size:14px" id="ev20"></p>
+   <dl class="kv" style="max-width:420px">
+    <dt>1日に負けてよい回数</dt><dd id="dlN"></dd>
+    <dt>1日の損失上限（円）</dt><dd id="dlY"></dd>
+   </dl>
+  </div>
+ </div>
+</section>
+<footer class="band foot"><div class="wrap">ロットは0.01刻みで切り捨てています。スプレッドと手数料は含みません。ブローカーや口座タイプによって1ロットの量や証拠金が違う場合があるので、XMの契約仕様で確認してください。入力した値はこのブラウザに保存されます。これは計算の補助で、売買の判断はご自身で行ってください。</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = {bal:50000,pct:10,usdjpy:150,side:"sell",entry:3800,stop:3804,tp:3760,lev:1000,wr:20,dl:6};
+let S = {...DEF};
+try { Object.assign(S, JSON.parse(localStorage.getItem("goldcalc") || "{}")); } catch (e) {}
+const fields = ["bal","pct","usdjpy","entry","stop","tp","lev","wr","dl"];
+fields.forEach(f => { $(f).value = S[f]; $(f).addEventListener("input", () => { S[f] = parseFloat($(f).value); calc(); }); });
+
+const yen = v => (v < 0 ? "−" : "") + "¥" + Math.round(Math.abs(v)).toLocaleString("ja-JP");
+const px = v => v.toFixed(1);
+let R = null;
+
+function setSide(side) {
+  if (side !== S.side) {
+    // 損切りと利確をエントリーの反対側へ映す
+    S.stop = +(2 * S.entry - S.stop).toFixed(1); S.tp = +(2 * S.entry - S.tp).toFixed(1);
+    $("stop").value = S.stop; $("tp").value = S.tp;
+  }
+  S.side = side; calc();
+}
+$("sideSell").onclick = () => setSide("sell");
+$("sideBuy").onclick = () => setSide("buy");
+$("presets").onclick = e => { const p = e.target.dataset.p; if (p) { S.pct = +p; $("pct").value = p; calc(); } };
+$("rrset").onclick = e => {
+  const r = e.target.dataset.r; if (!r) return;
+  const w = Math.abs(S.entry - S.stop), dir = S.side === "sell" ? -1 : 1;
+  S.tp = +(S.entry + dir * w * r).toFixed(1); $("tp").value = S.tp; calc();
+};
+
+function calc() {
+  const sell = S.side === "sell";
+  $("sideSell").setAttribute("aria-pressed", sell); $("sideBuy").setAttribute("aria-pressed", !sell);
+  document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.p === S.pct));
+  try { localStorage.setItem("goldcalc", JSON.stringify(S)); } catch (e) {}
+
+  const {bal, pct, usdjpy: fx, entry, stop, tp, lev} = S;
+  const w = Math.abs(entry - stop), g = Math.abs(tp - entry);
+  const okSide = sell ? (stop > entry && tp < entry) : (stop < entry && tp > entry);
+  const valid = [bal, pct, fx, entry, stop, tp, lev].every(v => isFinite(v) && v > 0) && w > 0 && okSide;
+  document.querySelectorAll("#rrset button").forEach(b => b.setAttribute("aria-pressed", valid && Math.abs(g / w - b.dataset.r) < 0.05));
+  const warn = [];
+  if (!valid) {
+    warn.push(okSide || w === 0 ? "数値を入れてください。" : sell ? "売りは、損切りをエントリーより上、利確を下に置きます。" : "買いは、損切りをエントリーより下、利確を上に置きます。");
+    R = null; ["w","lossY","gainY","rr","be","r1","mg"].forEach(k => $(k).textContent = "—");
+    $("lot").firstChild.textContent = "—"; $("warn").textContent = warn.join(" ");
+    draw(); lower(); return;
+  }
+  const riskY = bal * pct / 100, perLot = w * 100 * fx;
+  let lot = Math.floor(riskY / perLot * 100 + 1e-9) / 100;
+  if (lot < 0.01) { lot = 0.01; warn.push(`最小の0.01ロットでも損失が${yen(perLot * 0.01)}になり、許容損失${yen(riskY)}を超えます。損切り幅を狭めるか、見送りを。`); }
+  const lossY = lot * perLot, gainY = lot * g * 100 * fx, rr = g / w;
+  const r1 = sell ? entry - w : entry + w;
+  const mg = entry * 100 * lot * fx / lev;
+  if (lossY / bal > 0.2) warn.push(`1回で口座の${(lossY / bal * 100).toFixed(0)}%を失う設定です。`);
+  if (mg > bal) warn.push("証拠金が口座残高を超えています。");
+  R = {lot, w, lossY, gainY, rr, r1, riskY};
+  $("lot").firstChild.textContent = lot.toFixed(2);
+  $("w").textContent = "$" + w.toFixed(1);
+  $("lossY").textContent = "−" + yen(lossY).replace("−","") + `（${(lossY / bal * 100).toFixed(1)}%）`;
+  $("gainY").textContent = "+" + yen(gainY);
+  $("rr").textContent = "1 : " + rr.toFixed(1);
+  $("be").textContent = (100 / (1 + rr)).toFixed(1) + "%";
+  $("r1").textContent = px(r1);
+  $("mg").textContent = yen(mg);
+  $("warn").textContent = warn.join(" ");
+  draw(); lower();
+}
+
+const s = $("ladder");
+function draw() {
+  const W = s.clientWidth, H = s.clientHeight;
+  if (!R) { s.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--muted)">価格を入れるとここに表示されます</text>`; return; }
+  const {entry, stop, tp} = S, sell = S.side === "sell";
+  const lo = Math.min(stop, tp), hi = Math.max(stop, tp), pad = (hi - lo) * 0.06;
+  const top = 28, bot = H - 28, y = p => top + (hi + pad - p) / (hi - lo + 2 * pad) * (bot - top);
+  const narrow = W < 420, x0 = narrow ? 10 : 24, bw = Math.max(70, Math.min(150, W * 0.32)), tx = x0 + bw + 14;
+  const zone = (a, b, c, op) => `<rect x="${x0}" y="${Math.min(y(a), y(b))}" width="${bw}" height="${Math.max(2, Math.abs(y(a) - y(b)))}" fill="${c}" opacity="${op}" rx="3"/>`;
+  const line = (p, c, wd, dash) => `<line x1="${x0}" x2="${x0 + bw + 6}" y1="${y(p)}" y2="${y(p)}" stroke="${c}" stroke-width="${wd}" ${dash ? 'stroke-dasharray="5 4"' : ""}/>`;
+  // ラベルの重なりを避ける
+  const labs = [
+    {p: stop, c: "var(--loss)", t: `損切り ${px(stop)}`, t2: `−${yen(R.lossY).replace("−","")}`},
+    {p: entry, c: "var(--ink)", t: `${sell ? "売り" : "買い"} ${px(entry)}`, t2: `${R.lot.toFixed(2)}ロット`},
+    {p: R.r1, c: "var(--muted)", t: `+1R ${px(R.r1)}`, t2: "建値の目安"},
+    {p: tp, c: "var(--gain)", t: `利確 ${px(tp)}`, t2: `+${yen(R.gainY)}`}
+  ].map(l => ({...l, yy: y(l.p)})).sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < labs.length; i++) if (labs[i].yy - labs[i - 1].yy < 40) labs[i].yy = labs[i - 1].yy + 40;
+  const over = labs[labs.length - 1].yy - (H - 24);
+  if (over > 0) labs.forEach(l => l.yy -= over);
+  let out = zone(entry, stop, "var(--loss)", .22) + zone(entry, tp, "var(--gain)", .2);
+  out += line(stop, "var(--loss)", 2) + line(tp, "var(--gain)", 2) + line(R.r1, "var(--muted)", 1.5, 1) + line(entry, "var(--ink)", 2.5);
+  out += labs.map(l => `<path d="M${x0 + bw + 6} ${y(l.p)} L${tx - 4} ${l.yy}" stroke="${l.c}" fill="none" opacity=".6"/>
+    <text x="${tx}" y="${l.yy - 3}" fill="${l.c}" font-weight="600">${l.t}</text>
+    <text x="${tx}" y="${l.yy + 15}" fill="var(--muted)">${l.t2}</text>`).join("");
+  out += `<text x="${x0}" y="18" fill="var(--muted)">リスク 1 : リワード ${R.rr.toFixed(1)}</text>`;
+  s.innerHTML = out;
+}
+const ro = new ResizeObserver(draw); ro.observe(s);
+
+function lower() {
+  const {bal, pct, wr, dl} = S;
+  const loss = R ? R.lossY : bal * pct / 100;
+  $("streakNote").textContent = R ? `1回の損失は${yen(loss)}（固定）として計算しています。％で毎回ロットを計算し直すと、実際の減り方はこれより緩やかになります。` : "";
+  let rows = "";
+  for (let n = 1; n <= 10; n++) {
+    const left = Math.max(0, bal - loss * n), r = left / bal;
+    rows += `<div class="bar"><span>${n}連敗</span><span class="t"><i class="${r < .5 ? "hot" : ""}" style="width:${(r * 100).toFixed(1)}%"></i></span><b>${yen(left)}</b></div>`;
+  }
+  $("streak").innerHTML = rows;
+  if (!R || !isFinite(wr)) { $("ev").textContent = "—"; $("ev20").textContent = ""; $("dlN").textContent = "—"; $("dlY").textContent = "—"; return; }
+  const p = Math.min(100, Math.max(0, wr)) / 100, ev = p * R.gainY - (1 - p) * R.lossY;
+  $("ev").textContent = (ev >= 0 ? "+" : "") + yen(ev);
+  $("ev").className = "ev " + (ev >= 0 ? "gain" : "loss");
+  $("ev20").textContent = `20回トレードすると、平均で${ev >= 0 ? "+" : ""}${yen(ev * 20)}（${(p * R.rr - (1 - p)).toFixed(2)}R／回）`;
+  const dlY = bal * (dl || 0) / 100;
+  $("dlY").textContent = yen(dlY);
+  const n = Math.floor(dlY / R.lossY + 1e-9);
+  $("dlN").textContent = n >= 1 ? `${n}回` : "0回（1回で上限を超えます）";
+}
+
+$("copy").onclick = async () => {
+  if (!R) return;
+  const t = `XAUUSD ${S.side === "sell" ? "売り" : "買い"} ${R.lot.toFixed(2)}ロット / エントリー ${px(S.entry)} / 損切り ${px(S.stop)}（−${yen(R.lossY).replace("−","")}）/ 利確 ${px(S.tp)}（+${yen(R.gainY)}）/ RR 1:${R.rr.toFixed(1)}`;
+  try { await navigator.clipboard.writeText(t); $("copy").textContent = "コピーしました"; } catch (e) { $("copy").textContent = "コピーできませんでした"; }
+  setTimeout(() => $("copy").textContent = "結果をコピー", 1600);
+};
+const TF = {i: "5"};
+try { TF.i = localStorage.getItem("goldtf") || "5"; } catch (e) {}
+function chart() {
+  document.querySelectorAll("#tf button").forEach(b => b.setAttribute("aria-pressed", b.dataset.i === TF.i));
+  const box = $("tv");
+  const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+  const sc = document.createElement("script");
+  sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+  sc.async = true;
+  sc.textContent = JSON.stringify({autosize: true, symbol: "OANDA:XAUUSD", interval: TF.i, timezone: "Asia/Tokyo",
+    theme: dark ? "dark" : "light", style: "1", locale: "ja", allow_symbol_change: true, hide_side_toolbar: false,
+    studies: ["STD;EMA"], support_host: "https://www.tradingview.com"});
+  box.firstChild.appendChild(sc);
+}
+$("tf").onclick = e => { const i = e.target.dataset.i; if (!i) return; TF.i = i; try { localStorage.setItem("goldtf", i); } catch (er) {} chart(); };
+chart();
+calc();
+}
+</script>
+</body>
+</html>
