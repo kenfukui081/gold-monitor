@@ -28,6 +28,7 @@ jobs:
       - if: inputs.test
         run: |
           python -c "import monitor; d = monitor.get('5m', '2d'); print('rows', len(d), 'last', d.index[-1], float(d['Close'].iloc[-1]))"
+          python -c "import monitor; from datetime import datetime; print('events', monitor.events({}, datetime.now(monitor.JST)))"
           python -c "import monitor; monitor.notify('ゴールド監視 テスト', 'クラウドから送信しています')"
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

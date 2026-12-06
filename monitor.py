@@ -31,6 +31,11 @@ BLACKOUTS = [                # 指標前後はシグナルを止める（JST）
     ("2026-12-10 02:00", "2026-12-10 06:00", "FOMC"),
     ("2026-12-10 21:00", "2026-12-11 00:00", "米CPI"),
 ]
+EVENT_IMPACTS = {"High"}     # 通知する指標の重要度（"Medium" を足すと中程度も対象）
+EVENT_COUNTRIES = {"USD"}    # 対象の国
+EVENT_NOTICE_MIN = 30        # 指標の何分前に通知するか
+EVENT_STOP_MIN = 30          # 指標の前後何分はシグナルを止めるか
+MORNING_SUMMARY = time(9, 0) # この時刻以降の最初の実行で、その日の指標一覧を送る
 # ================
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -73,6 +78,82 @@ def blackout(now):
     return None
 
 
+CAL_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+JA = {"CPI": "消費者物価指数(CPI)", "Core CPI": "コアCPI", "PPI": "生産者物価指数(PPI)",
+      "Core PPI": "コアPPI", "Non-Farm Employment Change": "雇用統計(NFP)",
+      "Unemployment Rate": "失業率", "Average Hourly Earnings": "平均時給",
+      "Federal Funds Rate": "FOMC政策金利", "FOMC Statement": "FOMC声明",
+      "FOMC Press Conference": "FOMC会見", "FOMC Economic Projections": "FOMC経済見通し",
+      "FOMC Meeting Minutes": "FOMC議事録", "Retail Sales": "小売売上高",
+      "Core Retail Sales": "コア小売売上高", "Advance GDP": "GDP速報値", "Prelim GDP": "GDP改定値",
+      "Final GDP": "GDP確報値", "Core PCE Price Index": "コアPCE", "ISM Manufacturing PMI": "ISM製造業",
+      "ISM Services PMI": "ISM非製造業", "JOLTS Job Openings": "JOLTS求人",
+      "Unemployment Claims": "新規失業保険申請", "ADP Non-Farm Employment Change": "ADP雇用",
+      "Fed Chair": "FRB議長"}
+
+
+def ja(title):
+    base = title.replace(" m/m", "").replace(" y/y", "").replace(" q/q", "")
+    for k, v in JA.items():
+        if base == k or base.startswith(k + " "):
+            return v
+    return base
+
+
+def events(state, now):
+    """今週の重要指標を [(JST時刻, [名前...])] で返す。6時間ごとに取り直す"""
+    cal = state.get("calendar")
+    retry = state.get("calendar_retry")
+    stale = not cal or now - datetime.fromisoformat(cal["fetched"]) > timedelta(hours=6)
+    if stale and (not retry or now >= datetime.fromisoformat(retry)):
+        try:
+            req = urllib.request.Request(CAL_URL, headers={"User-Agent": "Mozilla/5.0"})
+            raw = json.load(urllib.request.urlopen(req, timeout=15))
+            ev = [(e["date"], e["title"]) for e in raw
+                  if e.get("country") in EVENT_COUNTRIES and e.get("impact") in EVENT_IMPACTS]
+            cal = {"fetched": now.isoformat(), "events": ev}
+            state["calendar"] = cal
+        except Exception as e:
+            print(f"calendar error: {e}", file=sys.stderr)
+            state["calendar_retry"] = (now + timedelta(minutes=30)).isoformat()
+            if not cal:
+                return []
+    grouped = {}
+    for d, t in cal["events"]:
+        names = grouped.setdefault(datetime.fromisoformat(d).astimezone(JST), [])
+        if ja(t) not in names:
+            names.append(ja(t))
+    return sorted(grouped.items())
+
+
+def event_alerts(state, now, evs):
+    # 朝のまとめ（その日の9:00〜翌9:00）
+    day = (now - timedelta(hours=9)).date().isoformat()
+    if now.time() >= MORNING_SUMMARY and state.get("summary_day") != day:
+        start = now.replace(hour=9, minute=0, second=0, microsecond=0)
+        today = [(t, n) for t, n in evs if start <= t < start + timedelta(days=1)]
+        if today:
+            notify("今日の重要指標", " / ".join(
+                f"{t:%H:%M}{'' if t.date() == now.date() else f'（{t.day}日）'} {'・'.join(n)}" for t, n in today))
+        state["summary_day"] = day
+    # 直前の通知
+    sent = state.setdefault("event_sent", [])
+    for t, names in evs:
+        key = t.isoformat()
+        if t - timedelta(minutes=EVENT_NOTICE_MIN) <= now < t and key not in sent:
+            mins = int((t - now).total_seconds() // 60)
+            notify(f"まもなく指標（{t:%H:%M}）", f"約{mins}分後: {'・'.join(names)}。前後{EVENT_STOP_MIN}分はシグナルを止めます")
+            sent.append(key)
+    state["event_sent"] = sent[-50:]
+
+
+def event_blackout(now, evs):
+    for t, names in evs:
+        if t - timedelta(minutes=EVENT_STOP_MIN) <= now < t + timedelta(minutes=EVENT_STOP_MIN):
+            return names[0]
+    return None
+
+
 def get(interval, period):
     d = yf.download(SYMBOL, interval=interval, period=period, progress=False, auto_adjust=False)
     d.columns = d.columns.get_level_values(0)
@@ -99,6 +180,9 @@ def main():
     if not market_open(now):
         return
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    evs = events(state, now)
+    event_alerts(state, now, evs)
+    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=1))
 
     h = get("1h", "15d")
     m = get("5m", "2d")
@@ -127,9 +211,9 @@ def main():
         state[key] = side
 
     # --- 売買シグナル（5分足） ---
-    ev = blackout(now)
+    ev = blackout(now) or event_blackout(now, evs)
     if ev:
-        if state.get("blackout_notified") != ev:
+        if state.get("blackout_notified") != ev and blackout(now):  # 指標の停止は直前通知で知らせ済み
             notify("ゴールド 監視停止中", f"{ev}の前後のため、シグナルを止めています")
             state["blackout_notified"] = ev
     elif in_signal_hours(now) and trend != "none":
