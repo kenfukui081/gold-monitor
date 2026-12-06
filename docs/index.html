@@ -8,11 +8,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: a money tool, exact and calm
-   IDEA a trading ticket: entry, stop and target set on a vertical price ladder
-   PICTURE the price ladder drawn to scale, red loss zone and green profit zone, lot size as the big number
+   IDEA a trading ticket: entry, stop and target placed directly on the live chart
+   PICTURE the live candle chart with entry, stop, target and +1R lines; lot size as the big number
    COLOUR deep green ground for the ticket band, white panels, lime-white text, coral for loss, mint for profit
    TYPE Inter Tight 700 for figures + Inter / Noto Sans JP for text
-   LAYOUT laptop: inputs | ladder | results across the green band; 720px: inputs + ladder, results below; phone: title, result bar, ladder, inputs */
+   LAYOUT laptop: inputs | chart | results; 720px: chart full width, then inputs + results; phone: chart, results, inputs */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1512);--ink:light-dark(#10201c,#e6efe9);--muted:light-dark(#55665f,#9db3a9);--line:light-dark(#d7e0dc,#24352f);--panel:light-dark(#f4f7f5,#121f1b);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--mint:#3ecf8e;--loss:light-dark(#d9432e,#ff7a66);--gain:light-dark(#0b8a55,#4fdc9a)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -24,7 +24,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans JP",s
 .top{background:var(--green);color:var(--lime)}
 h1{font:700 clamp(30px,4vw,44px)/1.05 "Inter Tight","Noto Sans JP",sans-serif;letter-spacing:-.02em;margin:0 0 6px;color:#fff}
 .sub{margin:0 0 22px;color:var(--lime);opacity:.85}
-.grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr) minmax(0,300px);gap:20px;align-items:stretch}
+.grid{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr) minmax(0,280px);gap:20px;align-items:stretch}
 .card{background:var(--bg);color:var(--ink);border-radius:10px;padding:18px}
 .card h2{font:600 15px/1.3 Inter,"Noto Sans JP",sans-serif;margin:0 0 12px;color:var(--muted)}
 label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
@@ -61,17 +61,21 @@ h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;let
 .ev{font:700 clamp(30px,4vw,40px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
 .inline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
 .inline>div{flex:1 1 140px}
-.chartwrap{max-width:1240px;margin:0 auto}
-.chartbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
-.chartbar h3{margin:0}
-.chartbar .seg{flex:0 1 auto}
-.chartbar .seg button{flex:0 0 auto;min-width:64px}
-#tv{height:clamp(420px,62vh,720px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
-#tv .tradingview-widget-container,#tv .tradingview-widget-container__widget{height:100%;width:100%}
+.chartcard{padding:12px;display:flex;flex-direction:column;gap:10px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.tools .seg{flex:0 1 auto;gap:4px}
+.tools .seg button{flex:0 0 auto;min-width:48px;padding:0 10px;font-size:14px}
+#mode button[data-m=stop][aria-pressed=true]{background:var(--loss);border-color:var(--loss)}
+#mode button[data-m=tp][aria-pressed=true]{background:var(--gain);border-color:var(--gain)}
+#chart{position:relative;flex:1;min-height:clamp(380px,58vh,640px);border-radius:8px;overflow:hidden;cursor:crosshair}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.hint b{color:var(--ink)}
+#status{font-size:13px;color:var(--muted);white-space:nowrap}
 .foot{color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
 .copied{font-size:14px;color:var(--gain);margin-left:8px}
 @media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.res{grid-column:1/-1}}
-@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.res{order:-1;position:sticky;top:0;z-index:2}.lower{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}.kv{font-size:14px}}
+@media(max-width:1000px){.chartcard{grid-column:1/-1;order:-2}}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.res{order:-1}.lower{grid-template-columns:minmax(0,1fr)}.kv{font-size:14px}#chart{min-height:400px}}
 @media(prefers-reduced-motion:no-preference){.bar .t i{transition:width .25s ease}}
 </style>
 </head>
@@ -79,7 +83,7 @@ h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;let
 <section class="band top">
  <div class="wrap">
   <h1>ゴールド ロット計算</h1>
-  <p class="sub">損切り幅と許容損失から、ロット数とリスクリワードを出します（XAUUSD・1ロット＝100oz）</p>
+  <p class="sub">チャートをタップしてエントリー・損切り・利確を置くと、ロット数とリスクリワードが出ます（XAUUSD・1ロット＝100oz）</p>
   <div class="grid">
    <div class="card">
     <h2>口座とリスク</h2>
@@ -98,17 +102,28 @@ h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;let
      <button type="button" class="sell" id="sideSell">売り</button><button type="button" class="buy" id="sideBuy">買い</button>
     </div>
     <label for="entry">エントリー価格</label>
-    <input id="entry" type="number" step="0.1">
+    <input id="entry" type="number" step="0.01">
     <div class="row">
-     <div><label for="stop">損切り価格</label><input id="stop" type="number" step="0.1"></div>
-     <div><label for="tp">利確価格</label><input id="tp" type="number" step="0.1"></div>
+     <div><label for="stop">損切り価格</label><input id="stop" type="number" step="0.01"></div>
+     <div><label for="tp">利確価格</label><input id="tp" type="number" step="0.01"></div>
     </div>
     <label>利確をRRで置く</label>
     <div class="seg" id="rrset">
      <button type="button" data-r="2">1:2</button><button type="button" data-r="3">1:3</button><button type="button" data-r="5">1:5</button><button type="button" data-r="10">1:10</button>
     </div>
    </div>
-   <div class="card fig"><svg id="ladder" role="img" aria-label="エントリー・損切り・利確の価格ラダー"></svg></div>
+   <div class="card chartcard">
+    <div class="tools">
+     <div class="seg" id="tf"><button type="button" data-i="1m">1分</button><button type="button" data-i="5m">5分</button><button type="button" data-i="15m">15分</button><button type="button" data-i="1h">1時間</button><button type="button" data-i="4h">4時間</button><button type="button" data-i="1d">日足</button></div>
+     <span id="status">読み込み中…</span>
+    </div>
+    <div class="tools">
+     <div class="seg" id="mode"><button type="button" data-m="entry">エントリー</button><button type="button" data-m="stop">損切り</button><button type="button" data-m="tp">利確</button></div>
+     <button type="button" class="btn" id="now" style="flex:0 0 auto">現在値でエントリー</button>
+    </div>
+    <div id="chart"></div>
+    <p class="hint">選んだボタンの価格を、<b>チャートをタップ</b>して置きます。線はドラッグでも動かせます。損切りがエントリーより上なら売り、下なら買いになります。</p>
+   </div>
    <div class="card res">
     <h2>推奨ロット</h2>
     <div class="big" id="lot">0.00<small>ロット</small></div>
@@ -125,19 +140,6 @@ h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;let
     <div class="warn" id="warn"></div>
    </div>
   </div>
- </div>
-</section>
-
-<section class="band" style="padding-bottom:0">
- <div class="chartwrap">
-  <div class="chartbar">
-   <h3>XAUUSD チャート</h3>
-   <div class="seg" id="tf">
-    <button type="button" data-i="5">5分</button><button type="button" data-i="15">15分</button><button type="button" data-i="60">1時間</button><button type="button" data-i="240">4時間</button><button type="button" data-i="D">日足</button>
-   </div>
-  </div>
-  <div id="tv"></div>
-  <p class="note" style="margin-top:8px">チャートはTradingView（OANDA:XAUUSD）。XMの価格とは数十セント〜数ドルずれることがあります。</p>
  </div>
 </section>
 
@@ -165,8 +167,9 @@ h3{font:700 24px/1.15 "Inter Tight","Noto Sans JP",sans-serif;margin:0 0 6px;let
   </div>
  </div>
 </section>
-<footer class="band foot"><div class="wrap">ロットは0.01刻みで切り捨てています。スプレッドと手数料は含みません。ブローカーや口座タイプによって1ロットの量や証拠金が違う場合があるので、XMの契約仕様で確認してください。入力した値はこのブラウザに保存されます。これは計算の補助で、売買の判断はご自身で行ってください。</div></footer>
+<footer class="band foot"><div class="wrap">ロットは0.01刻みで切り捨てています。スプレッドと手数料は含みません。チャートはBinanceのゴールド先物（XAUUSDT）で、XMの価格とは数十セント〜数ドルずれることがあり、XMが休みの週末も動きます。損切り幅を決める目安として使い、最終的な価格はXMの画面で確認してください。ブローカーや口座タイプによって1ロットの量や証拠金が違う場合があるので、XMの契約仕様で確認してください。入力した値はこのブラウザに保存されます。これは計算の補助で、売買の判断はご自身で行ってください。</div></footer>
 
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -177,13 +180,13 @@ const fields = ["bal","pct","usdjpy","entry","stop","tp","lev","wr","dl"];
 fields.forEach(f => { $(f).value = S[f]; $(f).addEventListener("input", () => { S[f] = parseFloat($(f).value); calc(); }); });
 
 const yen = v => (v < 0 ? "−" : "") + "¥" + Math.round(Math.abs(v)).toLocaleString("ja-JP");
-const px = v => v.toFixed(1);
+const px = v => v.toFixed(2);
 let R = null;
 
 function setSide(side) {
   if (side !== S.side) {
     // 損切りと利確をエントリーの反対側へ映す
-    S.stop = +(2 * S.entry - S.stop).toFixed(1); S.tp = +(2 * S.entry - S.tp).toFixed(1);
+    S.stop = +(2 * S.entry - S.stop).toFixed(2); S.tp = +(2 * S.entry - S.tp).toFixed(2);
     $("stop").value = S.stop; $("tp").value = S.tp;
   }
   S.side = side; calc();
@@ -194,7 +197,7 @@ $("presets").onclick = e => { const p = e.target.dataset.p; if (p) { S.pct = +p;
 $("rrset").onclick = e => {
   const r = e.target.dataset.r; if (!r) return;
   const w = Math.abs(S.entry - S.stop), dir = S.side === "sell" ? -1 : 1;
-  S.tp = +(S.entry + dir * w * r).toFixed(1); $("tp").value = S.tp; calc();
+  S.tp = +(S.entry + dir * w * r).toFixed(2); $("tp").value = S.tp; calc();
 };
 
 function calc() {
@@ -213,7 +216,7 @@ function calc() {
     warn.push(okSide || w === 0 ? "数値を入れてください。" : sell ? "売りは、損切りをエントリーより上、利確を下に置きます。" : "買いは、損切りをエントリーより下、利確を上に置きます。");
     R = null; ["w","lossY","gainY","rr","be","r1","mg"].forEach(k => $(k).textContent = "—");
     $("lot").firstChild.textContent = "—"; $("warn").textContent = warn.join(" ");
-    draw(); lower(); return;
+    lines(); lower(); return;
   }
   const riskY = bal * pct / 100, perLot = w * 100 * fx;
   let lot = Math.floor(riskY / perLot * 100 + 1e-9) / 100;
@@ -225,7 +228,7 @@ function calc() {
   if (mg > bal) warn.push("証拠金が口座残高を超えています。");
   R = {lot, w, lossY, gainY, rr, r1, riskY};
   $("lot").firstChild.textContent = lot.toFixed(2);
-  $("w").textContent = "$" + w.toFixed(1);
+  $("w").textContent = "$" + w.toFixed(2);
   $("lossY").textContent = "−" + yen(lossY).replace("−","") + `（${(lossY / bal * 100).toFixed(1)}%）`;
   $("gainY").textContent = "+" + yen(gainY);
   $("rr").textContent = "1 : " + rr.toFixed(1);
@@ -233,38 +236,109 @@ function calc() {
   $("r1").textContent = px(r1);
   $("mg").textContent = yen(mg);
   $("warn").textContent = warn.join(" ");
-  draw(); lower();
+  lines(); lower();
 }
 
-const s = $("ladder");
-function draw() {
-  const W = s.clientWidth, H = s.clientHeight;
-  if (!R) { s.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--muted)">価格を入れるとここに表示されます</text>`; return; }
-  const {entry, stop, tp} = S, sell = S.side === "sell";
-  const lo = Math.min(stop, tp), hi = Math.max(stop, tp), pad = (hi - lo) * 0.06;
-  const top = 28, bot = H - 28, y = p => top + (hi + pad - p) / (hi - lo + 2 * pad) * (bot - top);
-  const narrow = W < 420, x0 = narrow ? 10 : 24, bw = Math.max(70, Math.min(150, W * 0.32)), tx = x0 + bw + 14;
-  const zone = (a, b, c, op) => `<rect x="${x0}" y="${Math.min(y(a), y(b))}" width="${bw}" height="${Math.max(2, Math.abs(y(a) - y(b)))}" fill="${c}" opacity="${op}" rx="3"/>`;
-  const line = (p, c, wd, dash) => `<line x1="${x0}" x2="${x0 + bw + 6}" y1="${y(p)}" y2="${y(p)}" stroke="${c}" stroke-width="${wd}" ${dash ? 'stroke-dasharray="5 4"' : ""}/>`;
-  // ラベルの重なりを避ける
-  const labs = [
-    {p: stop, c: "var(--loss)", t: `損切り ${px(stop)}`, t2: `−${yen(R.lossY).replace("−","")}`},
-    {p: entry, c: "var(--ink)", t: `${sell ? "売り" : "買い"} ${px(entry)}`, t2: `${R.lot.toFixed(2)}ロット`},
-    {p: R.r1, c: "var(--muted)", t: `+1R ${px(R.r1)}`, t2: "建値の目安"},
-    {p: tp, c: "var(--gain)", t: `利確 ${px(tp)}`, t2: `+${yen(R.gainY)}`}
-  ].map(l => ({...l, yy: y(l.p)})).sort((a, b) => a.yy - b.yy);
-  for (let i = 1; i < labs.length; i++) if (labs[i].yy - labs[i - 1].yy < 40) labs[i].yy = labs[i - 1].yy + 40;
-  const over = labs[labs.length - 1].yy - (H - 24);
-  if (over > 0) labs.forEach(l => l.yy -= over);
-  let out = zone(entry, stop, "var(--loss)", .22) + zone(entry, tp, "var(--gain)", .2);
-  out += line(stop, "var(--loss)", 2) + line(tp, "var(--gain)", 2) + line(R.r1, "var(--muted)", 1.5, 1) + line(entry, "var(--ink)", 2.5);
-  out += labs.map(l => `<path d="M${x0 + bw + 6} ${y(l.p)} L${tx - 4} ${l.yy}" stroke="${l.c}" fill="none" opacity=".6"/>
-    <text x="${tx}" y="${l.yy - 3}" fill="${l.c}" font-weight="600">${l.t}</text>
-    <text x="${tx}" y="${l.yy + 15}" fill="var(--muted)">${l.t2}</text>`).join("");
-  out += `<text x="${x0}" y="18" fill="var(--muted)">リスク 1 : リワード ${R.rr.toFixed(1)}</text>`;
-  s.innerHTML = out;
+// ===== チャート（Binance XAUUSDT） =====
+const box = $("chart"), JST = 9 * 3600;
+const col = v => { const p = document.createElement("span"); p.style.color = `var(${v})`; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+let chart = null, cs, e20, e50, bars = [], PL = [], mode = "entry", dragging = null, lastDrag = 0, timer = null;
+let TF = "5m";
+try { TF = localStorage.getItem("goldtf2") || "5m"; } catch (e) {}
+const ema = (arr, n) => { const k = 2 / (n + 1); let v; return arr.map(b => ({time: b.time, value: v = v === undefined ? b.close : b.close * k + v * (1 - k)})); };
+const toBar = k => ({time: Math.floor(k[0] / 1000) + JST, open: +k[1], high: +k[2], low: +k[3], close: +k[4]});
+const URL0 = "https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT&interval=";
+
+function theme() {
+  if (!chart) return;
+  chart.applyOptions({layout: {background: {color: col("--bg")}, textColor: col("--muted")},
+    grid: {vertLines: {color: col("--line")}, horzLines: {color: col("--line")}}, rightPriceScale: {borderColor: col("--line")}, timeScale: {borderColor: col("--line")}});
+  lines();
 }
-const ro = new ResizeObserver(draw); ro.observe(s);
+function mk() {
+  if (!window.LightweightCharts) { $("status").textContent = "チャートを読み込めませんでした"; return; }
+  chart = LightweightCharts.createChart(box, {autoSize: true, layout: {fontFamily: "Inter, sans-serif", fontSize: 12},
+    timeScale: {timeVisible: true, secondsVisible: false, rightOffset: 8}, crosshair: {mode: 0}, localization: {locale: "ja-JP"}});
+  cs = chart.addCandlestickSeries({upColor: "#26a69a", downColor: "#ef5350", borderVisible: false, wickUpColor: "#26a69a", wickDownColor: "#ef5350",
+    priceFormat: {type: "price", precision: 2, minMove: 0.01},
+    autoscaleInfoProvider: orig => {   // 置いた線が画面に入るように縦軸を広げる
+      const r = orig(); if (!r || !r.priceRange) return r;
+      const ps = [S.entry, S.stop, S.tp].filter(v => isFinite(v) && v > 0);
+      return {...r, priceRange: {minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps)}};
+    }});
+  e20 = chart.addLineSeries({color: "#f0a020", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
+  e50 = chart.addLineSeries({color: "#3b7dd8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
+  chart.subscribeClick(p => {
+    if (!p.point || Date.now() - lastDrag < 300) return;
+    const pr = cs.coordinateToPrice(p.point.y); if (pr == null) return;
+    put(mode, pr);
+    setMode(mode === "entry" ? "stop" : mode === "stop" ? "tp" : "tp");
+  });
+  theme();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
+  new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+  load();
+}
+function put(k, pr) {
+  S[k] = Math.round(pr * 100) / 100; $(k).value = S[k];
+  if (k === "stop" && isFinite(S.entry)) S.side = S.stop > S.entry ? "sell" : "buy";
+  calc();
+}
+function setMode(m) { mode = m; document.querySelectorAll("#mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === m)); }
+$("mode").onclick = e => { const m = e.target.dataset.m; if (m) setMode(m); };
+$("now").onclick = () => { if (bars.length) { put("entry", bars[bars.length - 1].close); setMode("stop"); } };
+$("tf").onclick = e => { const i = e.target.dataset.i; if (!i) return; TF = i; try { localStorage.setItem("goldtf2", i); } catch (er) {} load(); };
+
+async function load() {
+  document.querySelectorAll("#tf button").forEach(b => b.setAttribute("aria-pressed", b.dataset.i === TF));
+  clearInterval(timer);
+  try {
+    const r = await fetch(URL0 + TF + "&limit=500");
+    bars = (await r.json()).map(toBar);
+    cs.setData(bars); e20.setData(ema(bars, 20)); e50.setData(ema(bars, 50));
+    chart.timeScale().scrollToRealTime();
+    stamp();
+    timer = setInterval(tick, 4000);
+  } catch (e) { $("status").textContent = "価格を取得できませんでした"; }
+}
+async function tick() {
+  try {
+    const r = await fetch(URL0 + TF + "&limit=2");
+    for (const b of (await r.json()).map(toBar)) {
+      const last = bars[bars.length - 1];
+      if (last && b.time === last.time) bars[bars.length - 1] = b; else if (!last || b.time > last.time) bars.push(b); else continue;
+      cs.update(b);
+    }
+    e20.setData(ema(bars, 20)); e50.setData(ema(bars, 50));
+    stamp();
+  } catch (e) {}
+}
+function stamp() {
+  const b = bars[bars.length - 1]; if (!b) return;
+  $("status").textContent = `現在 ${b.close.toFixed(2)}（${new Date().toLocaleTimeString("ja-JP", {hour: "2-digit", minute: "2-digit", second: "2-digit"})}）`;
+}
+function lines() {
+  if (!chart) return;
+  PL.forEach(l => cs.removePriceLine(l)); PL = [];
+  const add = (p, c, t, st) => { if (isFinite(p) && p > 0) PL.push(cs.createPriceLine({price: p, color: c, lineWidth: st ? 1 : 2, lineStyle: st || 0, axisLabelVisible: true, title: t})); };
+  add(S.entry, col("--ink"), `${S.side === "sell" ? "売り" : "買い"}${R ? " " + R.lot.toFixed(2) + "ロット" : ""}`);
+  add(S.stop, col("--loss"), R ? `損切り −${yen(R.lossY).replace("−", "")}` : "損切り");
+  add(S.tp, col("--gain"), R ? `利確 +${yen(R.gainY)}` : "利確");
+  if (R) add(R.r1, col("--muted"), "+1R 建値の目安", 2);
+}
+// 線のドラッグ
+const keyAt = y => { let best = null, bd = 12; for (const k of ["entry", "stop", "tp"]) { const c = cs && cs.priceToCoordinate(S[k]); if (c != null && Math.abs(c - y) < bd) { bd = Math.abs(c - y); best = k; } } return best; };
+box.addEventListener("pointerdown", e => {
+  const k = keyAt(e.clientY - box.getBoundingClientRect().top); if (!k) return;
+  dragging = k; box.setPointerCapture(e.pointerId); chart.applyOptions({handleScroll: false, handleScale: false}); e.stopPropagation();
+}, true);
+box.addEventListener("pointermove", e => {
+  if (dragging) { const pr = cs.coordinateToPrice(e.clientY - box.getBoundingClientRect().top); if (pr != null) put(dragging, pr); }
+  else if (cs) box.style.cursor = keyAt(e.clientY - box.getBoundingClientRect().top) ? "ns-resize" : "crosshair";
+}, true);
+const endDrag = () => { if (!dragging) return; dragging = null; lastDrag = Date.now(); chart.applyOptions({handleScroll: true, handleScale: true}); };
+box.addEventListener("pointerup", endDrag, true);
+box.addEventListener("pointercancel", endDrag, true);
 
 function lower() {
   const {bal, pct, wr, dl} = S;
@@ -293,24 +367,9 @@ $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(t); $("copy").textContent = "コピーしました"; } catch (e) { $("copy").textContent = "コピーできませんでした"; }
   setTimeout(() => $("copy").textContent = "結果をコピー", 1600);
 };
-const TF = {i: "5"};
-try { TF.i = localStorage.getItem("goldtf") || "5"; } catch (e) {}
-function chart() {
-  document.querySelectorAll("#tf button").forEach(b => b.setAttribute("aria-pressed", b.dataset.i === TF.i));
-  const box = $("tv");
-  const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-  box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
-  const sc = document.createElement("script");
-  sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
-  sc.async = true;
-  sc.textContent = JSON.stringify({autosize: true, symbol: "OANDA:XAUUSD", interval: TF.i, timezone: "Asia/Tokyo",
-    theme: dark ? "dark" : "light", style: "1", locale: "ja", allow_symbol_change: true, hide_side_toolbar: false,
-    studies: ["STD;EMA"], support_host: "https://www.tradingview.com"});
-  box.firstChild.appendChild(sc);
-}
-$("tf").onclick = e => { const i = e.target.dataset.i; if (!i) return; TF.i = i; try { localStorage.setItem("goldtf", i); } catch (er) {} chart(); };
-chart();
+setMode("entry");
 calc();
+mk();
 }
 </script>
 </body>
