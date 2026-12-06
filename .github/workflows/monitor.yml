@@ -26,7 +26,9 @@ jobs:
           key: state-${{ github.run_id }}
           restore-keys: state-
       - if: inputs.test
-        run: python -c "import monitor; monitor.notify('ゴールド監視 テスト', 'クラウドから送信しています')"
+        run: |
+          python -c "import monitor; d = monitor.get('5m', '2d'); print('rows', len(d), 'last', d.index[-1], float(d['Close'].iloc[-1]))"
+          python -c "import monitor; monitor.notify('ゴールド監視 テスト', 'クラウドから送信しています')"
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       - run: python monitor.py
