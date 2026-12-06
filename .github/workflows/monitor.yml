@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "*/5 * * * 1-5"   # UTC 月〜金 = 日本時間 月9:00〜土9:00
   workflow_dispatch:           # 手動実行ボタン
+    inputs:
+      test:
+        description: "テスト通知を送る"
+        type: boolean
+        default: false
 concurrency: gold-monitor
 jobs:
   run:
@@ -20,6 +25,10 @@ jobs:
           path: state.json
           key: state-${{ github.run_id }}
           restore-keys: state-
+      - if: inputs.test
+        run: python -c "import monitor; monitor.notify('ゴールド監視 テスト', 'クラウドから送信しています')"
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       - run: python monitor.py
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
